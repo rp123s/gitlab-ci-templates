@@ -1,0 +1,23 @@
+# ci/includes.yml — Include this in your repo's .gitlab-ci.yml
+#
+# Pulls all shared templates from the pipeline library.
+# Update the ref to pin to a specific version tag.
+
+include:
+  - project: 'my-org/platform/pipeline'
+    ref: v1.0.0
+    file:
+      - /templates/common.yaml
+      - /templates/kaniko-build.yaml
+      - /templates/semantic-release.yaml
+      - /templates/helm-deploy.yaml
+      - /templates/notify.yaml
+      - /templates/sast.yaml
+  - local: 'ci/unit-test.yml'
+
+stages:
+  - test
+  - semanticRelease
+  - buildImage
+  - deploy
+  - notification

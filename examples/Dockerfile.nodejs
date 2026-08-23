@@ -1,0 +1,53 @@
+# Reference Dockerfile for Node.js consumers
+#
+# Multi-stage build optimized for kaniko caching:
+#   Stage 1 (deps)      — Install ALL dependencies (cached when package-lock.json unchanged)
+#   Stage 2 (builder)   — Compile/build the application
+#   Stage 3 (prod-deps) — Install production-only dependencies
+#   Stage 4 (runtime)   — Final minimal image with no tokens, no dev deps, non-root user
+#
+# Usage with kaniko-build template:
+#   KANIKO_BUILD_ARGS: "--build-arg npm_packages_token=$CI_JOB_TOKEN"
+
+# Stage 1: Install all dependencies (cached when package-lock.json doesn't change)
+FROM node:20-alpine AS deps
+
+ARG npm_packages_token
+
+WORKDIR /home/node
+
+COPY package*.json ./
+
+RUN npm ci
+
+# Stage 2: Build the app (only re-runs when source code changes)
+FROM deps AS builder
+
+COPY --chown=node:node . .
+RUN npm run build
+
+# Stage 3: Production dependencies only
+FROM node:20-alpine AS prod-deps
+
+WORKDIR /home/node
+
+COPY package*.json ./
+
+RUN npm ci --omit=dev
+
+# Stage 4: Final runtime image (no tokens, no dev deps, non-root)
+FROM node:20-alpine
+
+ENV NODE_ENV=production
+
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+
+USER appuser
+WORKDIR /home/appuser
+
+COPY --from=prod-deps --chown=appuser:appgroup /home/node/node_modules/ ./node_modules/
+COPY --from=builder --chown=appuser:appgroup /home/node/dist/ ./dist/
+COPY --from=builder --chown=appuser:appgroup /home/node/package.json ./
+
+EXPOSE 8080
+CMD ["node", "dist/main.js"]

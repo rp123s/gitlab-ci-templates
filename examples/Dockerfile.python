@@ -1,0 +1,40 @@
+# Reference Dockerfile for Python consumers
+#
+# Multi-stage build optimized for kaniko caching:
+#   Stage 1 (deps)    — Install Python dependencies (cached when requirements.txt unchanged)
+#   Stage 2 (runtime) — Final minimal image with no tokens, non-root user
+#
+# Usage with kaniko-build template:
+#   No build args needed for public packages.
+#   For private packages: KANIKO_BUILD_ARGS: "--build-arg PIP_INDEX_URL=..."
+
+# Stage 1: Install dependencies (cached when requirements.txt doesn't change)
+FROM python:3.11-alpine AS deps
+
+WORKDIR /app
+
+COPY requirements.txt .
+
+RUN pip install --no-cache-dir --upgrade pip setuptools && \
+    pip install --no-cache-dir -r requirements.txt
+
+# Stage 2: Final runtime image (no tokens, non-root)
+FROM python:3.11-alpine
+
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+
+WORKDIR /home/appuser/app
+
+# Copy installed packages from deps stage
+COPY --from=deps /usr/local/lib/python3.11/site-packages/ /usr/local/lib/python3.11/site-packages/
+COPY --from=deps /usr/local/bin/ /usr/local/bin/
+
+# Copy application source
+COPY --chown=appuser:appgroup ./app ./app
+
+RUN mkdir -p /home/appuser/app/logs && chown appuser:appgroup /home/appuser/app/logs
+
+USER appuser
+
+EXPOSE 8008
+CMD ["fastapi", "run", "app/main.py", "--port", "8008"]

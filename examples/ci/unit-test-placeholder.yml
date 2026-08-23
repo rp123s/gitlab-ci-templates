@@ -1,0 +1,28 @@
+# =============================================================================
+# ci/unit-test.yml — Placeholder for repos without tests
+# =============================================================================
+# Use this file in repositories that have not yet implemented unit tests.
+# It ensures the DAG dependency from semantic-release
+# (needs: [{job: unit-test, optional: true}]) resolves correctly, keeping
+# the pipeline structure consistent across all consuming repositories.
+#
+# Replace this file with unit-test-nodejs.yml, unit-test-python.yml, or your
+# own test configuration once tests are available.
+# =============================================================================
+
+unit-test:
+  stage: test
+  image: alpine:latest
+  tags:
+    - $RUNNER_TAG
+  script:
+    - echo "No tests configured — add your test command here"
+    - exit 0
+  rules:
+    - if: '$CI_COMMIT_MESSAGE =~ /^(\(release\)|chore\(release\))/'
+      when: never
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "development"
+    - if: $CI_COMMIT_BRANCH == "main"

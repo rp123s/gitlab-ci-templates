@@ -1,0 +1,36 @@
+# Container Image Build (Kaniko)
+#
+# Builds and pushes an OCI image to GitLab's built-in container registry.
+# No Docker-in-Docker needed — runs unprivileged.
+
+kaniko-build:
+  stage: buildImage
+  timeout: 15 minutes
+  image:
+    name: gcr.io/kaniko-project/executor:debug
+    entrypoint: [""]
+  tags:
+    - $RUNNER_TAG
+  needs:
+    - job: semantic-release
+      artifacts: true
+      optional: true
+  variables:
+    DOCKERFILE: Dockerfile
+    BUILD_CONTEXT: $CI_PROJECT_DIR
+    KANIKO_BUILD_ARGS: ""
+  script:
+    - VERSION=${VERSION:-$CI_COMMIT_TAG}
+    - |
+      echo "{\"auths\":{\"${CI_REGISTRY}\":{\"auth\":\"$(printf '%s:%s' 'gitlab-ci-token' \"${CI_JOB_TOKEN}\" | base64 | tr -d '\n')\"}}}" \
+        > /kaniko/.docker/config.json
+    - /kaniko/executor
+        --context "$BUILD_CONTEXT"
+        --dockerfile "$BUILD_CONTEXT/$DOCKERFILE"
+        --destination "$CI_REGISTRY_IMAGE:$VERSION"
+        --destination "$CI_REGISTRY_IMAGE:latest"
+        --cache=true
+        --cache-repo=$CI_REGISTRY_IMAGE/cache
+        $KANIKO_BUILD_ARGS
+  rules:
+    !reference [.deploy-rules, rules]

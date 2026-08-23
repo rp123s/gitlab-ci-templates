@@ -1,0 +1,32 @@
+# =============================================================================
+# ci/unit-test.yml — Node.js unit test job
+# =============================================================================
+# This job runs on MR pipelines (validation) and on release branches
+# (development, main) so that semantic-release can depend on passing tests.
+# It skips release commits and tag pipelines to avoid running during
+# build/deploy phases.
+# =============================================================================
+
+unit-test:
+  stage: test
+  image: node:20-alpine
+  tags:
+    - $RUNNER_TAG
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - node_modules/
+      - .npm/
+  script:
+    - npm ci
+    - npm run test:cov
+  rules:
+    - if: '$CI_COMMIT_MESSAGE =~ /^(\(release\)|chore\(release\))/'
+      when: never
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "development"
+    - if: $CI_COMMIT_BRANCH == "main"

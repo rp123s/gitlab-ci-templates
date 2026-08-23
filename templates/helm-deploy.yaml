@@ -1,0 +1,38 @@
+# Kubernetes Deployment Template
+#
+# Deploys via helm upgrade --install using a public chart or local manifests.
+# Keeps it simple: set context, deploy, verify rollout.
+
+helm-deploy:
+  stage: deploy
+  timeout: 10 minutes
+  tags:
+    - $RUNNER_TAG
+  environment: $environment
+  image: alpine/k8s:latest
+  needs:
+    - job: kaniko-build
+      artifacts: true
+  variables:
+    DEPLOY_TIMEOUT: "300s"
+    HELM_VALUES_FILE: "ci/values.yaml"
+  script:
+    - VERSION=${VERSION:-$CI_COMMIT_TAG}
+    - kubectl config use-context $KUBE_CONTEXT
+    - kubectl create ns $KUBE_NAMESPACE --dry-run=client -o yaml | kubectl apply -f -
+    - |
+      kubectl create secret docker-registry registry-creds \
+        --docker-server=$CI_REGISTRY \
+        --docker-username=$CI_REGISTRY_USER \
+        --docker-password=$CI_REGISTRY_PASSWORD \
+        -n $KUBE_NAMESPACE --dry-run=client -o yaml | kubectl apply -f -
+    - envsubst < $HELM_VALUES_FILE > /tmp/values.yaml
+    - helm upgrade --install $APPLICATION_NAME oci://$CI_REGISTRY_IMAGE/chart
+        -f /tmp/values.yaml
+        -n $KUBE_NAMESPACE
+        --set image.tag=$VERSION
+        --wait --timeout $DEPLOY_TIMEOUT
+    - echo "Deployment complete — verifying pods..."
+    - kubectl get pods -n $KUBE_NAMESPACE -l app.kubernetes.io/name=$APPLICATION_NAME
+  rules:
+    !reference [.deploy-rules, rules]

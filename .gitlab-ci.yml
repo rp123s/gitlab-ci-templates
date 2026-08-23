@@ -1,0 +1,35 @@
+# CI/CD for the template library itself
+#
+# Validates templates with yamllint, then versions with semantic-release.
+
+stages:
+  - test
+  - release
+
+yaml-lint:
+  stage: test
+  image: python:3.11-alpine
+  script:
+    - pip install yamllint
+    - yamllint -d relaxed templates/ examples/
+  rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^chore\(release\)/
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_BRANCH == "development"
+
+semantic-release:
+  stage: release
+  image: node:20-alpine
+  needs:
+    - yaml-lint
+  variables:
+    GITLAB_TOKEN: $RELEASE_ACCESS_TOKEN
+  script:
+    - npx semantic-release
+  rules:
+    - if: $CI_COMMIT_MESSAGE =~ /^chore\(release\)/
+      when: never
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_BRANCH == "development"

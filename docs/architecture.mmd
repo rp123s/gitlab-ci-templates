@@ -1,0 +1,24 @@
+graph TD
+    subgraph "Template Library (this repo)"
+        COMMON[common.yaml<br/>rule anchors]
+        KB[kaniko-build.yaml<br/>image builder]
+        SR[semantic-release.yaml<br/>versioning]
+        DEPLOY[helm-deploy.yaml<br/>k8s deployment]
+        NOTIFY[notify.yaml<br/>Slack]
+        SAST[sast.yaml<br/>Semgrep]
+    end
+
+    subgraph "Consumer Repository"
+        INC["ci/includes.yml<br/>include: ref: v1.0.0"]
+        UNIT[ci/unit-test.yml<br/>local test job]
+        CI[".gitlab-ci.yml<br/>workflow rules + variables"]
+    end
+
+    CI --> INC
+    INC --> COMMON
+    INC --> KB
+    INC --> SR
+    INC --> DEPLOY
+    INC --> NOTIFY
+    INC --> SAST
+    INC --> UNIT

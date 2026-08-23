@@ -1,0 +1,41 @@
+# .gitlab-ci.yml — Node.js Consumer Example
+#
+# Include templates, set your app config, and define workflow rules.
+# That's it — all job logic comes from the shared templates.
+
+include:
+  - local: 'ci/includes.yml'
+
+variables:
+  APPLICATION_NAME: my-node-app
+  KANIKO_BUILD_ARGS: "--build-arg NPM_TOKEN=$CI_JOB_TOKEN"
+
+workflow:
+  rules:
+    # MR: run tests + SAST
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        RUNNER_TAG: my-org-nonprod
+        environment: nonprod
+
+    # Manual deploy to a specific cluster
+    - if: $CI_PIPELINE_SOURCE == "web" && $CLUSTER
+      variables:
+        RUNNER_TAG: my-org-nonprod
+        KUBE_NAMESPACE: my-node-app-$CLUSTER
+        KUBE_CONTEXT: my-org/agents/nonprod
+        environment: $CLUSTER
+
+    # Tag: production release
+    - if: $CI_COMMIT_TAG
+      variables:
+        RUNNER_TAG: my-org-prod
+        KUBE_NAMESPACE: my-node-app
+        KUBE_CONTEXT: my-org/agents/prod
+        environment: production
+
+    # Branch push: semantic-release
+    - if: $CI_COMMIT_BRANCH
+      variables:
+        RUNNER_TAG: my-org-nonprod
+        environment: nonprod

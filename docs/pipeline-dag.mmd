@@ -1,0 +1,37 @@
+graph TD
+    %% Pipeline Execution Flow — DAG Architecture
+    %% Shows each pipeline type and job dependencies using `needs` keyword
+
+    subgraph "Pipeline 1: MR Pipeline (merge_request_event)"
+        MR[Open/Update MR] --> UT1[unit-test<br/>consumer-defined]
+        MR --> SAST[semgrep SAST<br/>10min timeout]
+        UT1 --> GATE{All pass?}
+        SAST --> GATE
+        GATE -->|Yes + Approved| MERGE[✅ Merge]
+        GATE -->|No| BLOCK[❌ Merge blocked]
+    end
+
+    subgraph "Pipeline 2: Branch Pipeline (development/main)"
+        MERGE --> UT2[unit-test]
+        UT2 --> SR[semantic-release<br/>5min timeout<br/>needs: unit-test<br/>GITLAB_TOKEN job-scoped]
+        SR --> TAG[Git tag created]
+    end
+
+    subgraph "Pipeline 3: Tag Pipeline (production/staging)"
+        TAG --> KB[kaniko-build<br/>15min timeout<br/>CI_JOB_TOKEN auth<br/>layer cache enabled]
+        KB --> HD[helm-deploy<br/>10min timeout<br/>strict envsubst<br/>rollout verification]
+        HD --> NOTIFY[notification<br/>2min timeout<br/>allow_failure: true]
+    end
+
+    subgraph "Pipeline 4: Web Pipeline (manual trigger)"
+        WEB[Web trigger<br/>CLUSTER variable] --> KB2[kaniko-build<br/>15min timeout]
+        KB2 --> HD2[helm-deploy<br/>10min timeout<br/>does NOT affect MR status]
+    end
+
+    subgraph "Key Improvements"
+        I1[✅ Timeouts on every job — no stuck pipelines]
+        I2[✅ DAG via needs — parallel where possible]
+        I3[✅ Strict envsubst — undefined var = instant fail]
+        I4[✅ Scoped tokens — CI_JOB_TOKEN for build, job-level GITLAB_TOKEN for release]
+        I5[✅ Rollout verification — failed deploy = red pipeline]
+    end

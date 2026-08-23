@@ -1,0 +1,46 @@
+# Slack Notification
+#
+# Posts a deployment summary to a Slack webhook after production deploys.
+# Non-blocking — notification failures won't fail the pipeline.
+
+notify:
+  stage: notification
+  timeout: 2 minutes
+  image: curlimages/curl:latest
+  tags:
+    - $RUNNER_TAG
+  needs:
+    - job: helm-deploy
+  script:
+    - |
+      if [ -z "$SLACK_WEBHOOK_URL" ]; then
+        echo "SLACK_WEBHOOK_URL not set — skipping notification"
+        exit 0
+      fi
+      VERSION=${VERSION:-$CI_COMMIT_TAG}
+      PAYLOAD=$(cat <<EOF
+      {
+        "blocks": [
+          {
+            "type": "section",
+            "text": {
+              "type": "mrkdwn",
+              "text": ":rocket: *Deployed ${APPLICATION_NAME}* v${VERSION} to *${environment}*"
+            }
+          },
+          {
+            "type": "context",
+            "elements": [
+              { "type": "mrkdwn", "text": "Pipeline: <${CI_PIPELINE_URL}|#${CI_PIPELINE_ID}>" }
+            ]
+          }
+        ]
+      }
+      EOF
+      )
+      curl -sf -X POST -H 'Content-Type: application/json' \
+        "$SLACK_WEBHOOK_URL" -d "$PAYLOAD" || echo "Notification failed (non-blocking)"
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: always
+  allow_failure: true
